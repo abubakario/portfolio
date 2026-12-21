@@ -90,19 +90,38 @@ export default function AnimatedCursor() {
       place();
     };
 
-    // A state can change under a still pointer (e.g. a form starts sending), so also watch attributes.
-    const mo = new MutationObserver(() => refreshKind(document.elementFromPoint(pos.current.x, pos.current.y)));
+    // Like Windows, the cursor follows what is under it even when the mouse is still:
+    // after scrolling, when content appears or moves, or when an element changes state.
+    // Checks are batched into one animation frame.
+    let syncRaf = 0;
+    const sync = () => {
+      if (!shown || !inside.current || syncRaf) return;
+      syncRaf = requestAnimationFrame(() => {
+        syncRaf = 0;
+        refreshKind(document.elementFromPoint(pos.current.x, pos.current.y));
+      });
+    };
+    const mo = new MutationObserver(sync);
     mo.observe(document.body, {
       subtree: true,
+      childList: true,
       attributes: true,
-      attributeFilter: ["aria-busy", "disabled", "aria-disabled", "data-cursor"],
+      attributeFilter: ["aria-busy", "disabled", "aria-disabled", "data-cursor", "class", "hidden", "open", "aria-expanded", "style"],
     });
+    // safety net for changes that fire no event (CSS animations, transitions, layout shifts)
+    const timer = window.setInterval(() => !document.hidden && sync(), 200);
 
+    window.addEventListener("scroll", sync, { passive: true, capture: true });
+    window.addEventListener("wheel", sync, { passive: true });
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("mousemove", onMove, { passive: true });
     document.documentElement.addEventListener("mouseleave", onLeave);
     return () => {
       mo.disconnect();
+      clearInterval(timer);
+      cancelAnimationFrame(syncRaf);
+      window.removeEventListener("scroll", sync, true);
+      window.removeEventListener("wheel", sync);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("mousemove", onMove);
       document.documentElement.removeEventListener("mouseleave", onLeave);

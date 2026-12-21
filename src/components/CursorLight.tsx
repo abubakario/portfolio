@@ -15,24 +15,42 @@ export default function CursorLight() {
     if (reduce || !fine) return;
 
     let raf = 0;
-    const onMove = (e: PointerEvent) => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        if (ref.current) {
-          ref.current.style.transform = `translate(${e.clientX - 300}px, ${e.clientY - 300}px)`;
-          ref.current.style.opacity = "1";
-        }
-        const panel = (e.target as HTMLElement).closest<HTMLElement>(".panel");
-        if (panel) {
-          const r = panel.getBoundingClientRect();
-          panel.style.setProperty("--mx", `${e.clientX - r.left}px`);
-          panel.style.setProperty("--my", `${e.clientY - r.top}px`);
-        }
-      });
+    let x = -1000;
+    let y = -1000;
+    let moved = false;
+
+    // Aims the light and the panel spotlight at whatever is under the pointer right now.
+    const update = () => {
+      raf = 0;
+      if (!moved) return;
+      if (ref.current) {
+        ref.current.style.transform = `translate(${x - 300}px, ${y - 300}px)`;
+        ref.current.style.opacity = "1";
+      }
+      const panel = document.elementFromPoint(x, y)?.closest<HTMLElement>(".panel");
+      if (panel) {
+        const r = panel.getBoundingClientRect();
+        panel.style.setProperty("--mx", `${x - r.left}px`);
+        panel.style.setProperty("--my", `${y - r.top}px`);
+      }
     };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    const onMove = (e: PointerEvent) => {
+      x = e.clientX;
+      y = e.clientY;
+      moved = true;
+      schedule();
+    };
+    // Scrolling moves content under a still pointer, so the spotlight must follow it too.
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true, capture: true });
+    window.addEventListener("wheel", schedule, { passive: true });
     return () => {
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("wheel", schedule);
       cancelAnimationFrame(raf);
     };
   }, []);
